@@ -73,7 +73,6 @@
             </div>
 
             <div class="glass-panel p-4 flex flex-wrap items-center justify-center gap-3">
-                
                 <div class="flex items-center gap-2 bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5">
                     <span class="text-slate-400 text-sm font-bold">من</span>
                     <input type="date" id="dateFrom" class="bg-transparent text-white focus:outline-none text-sm cursor-pointer">
@@ -180,18 +179,19 @@
     </div>
 
     <script>
-        const SHEET_1_ID = '1B9KkhmfNLr_yjf6OXXr8s86XJA-jfKoUX5DVN_CcYvY';
-        const SHEET_2_ID = '1lhK95iH9o8zlGVvwR1Zkb013GT2dcm9A9nkKiqSWpiM';
+        const SHEET_1_ID = '1B9KkhmfNLr_yjf6OXXr8s86XJA-jfKoUX5DVN_CcYvY'; 
+        const SHEET_2_ID = '1lhK95iH9o8zlGVvwR1Zkb013GT2dcm9A9nkKiqSWpiM'; 
+        const SHEET_3_ID = '10YdpMgmzn8uHl2al9zx4i8UNXNnpzuOwNDZsnxbG-AA'; 
+        const SHEET_3_GID = '458436496'; 
         
         const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwXKFozUfOsdKJ6SQ_O6bbCFE014-oF35IbWH3krSCC-JB84OPBHNU495sQC6B3ijG2AA/exec';
-        
+
         let globalData = [];
         let sortCol = '';
         let sortAsc = false;
         let currentTab = 'main'; 
         let currentFilter = 'all';
 
-        // تعيين تاريخ اليوم في كلا الحقلين بشكل افتراضي
         window.onload = () => {
             const today = new Date();
             const yyyy = today.getFullYear();
@@ -232,17 +232,12 @@
         function setFilter(filterVal) {
             currentFilter = filterVal;
             document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active', 'active-red'));
-            
             const activeBtn = document.getElementById(`filter-${filterVal}`);
-            if (filterVal === '0') {
-                activeBtn.classList.add('active-red');
-            } else {
-                activeBtn.classList.add('active');
-            }
+            if (filterVal === '0') activeBtn.classList.add('active-red');
+            else activeBtn.classList.add('active');
             renderTable();
         }
 
-        // جلب التواريخ الموجودة بين تاريخ البداية والنهاية
         function getDatesInRange(startDate, endDate) {
             const dates = [];
             let currentDate = new Date(startDate.getTime());
@@ -253,10 +248,9 @@
             return dates;
         }
 
-        // دالة جلب البيانات مع تخطي الأخطاء بأمان (مثلاً لو التبويب غير موجود)
-        async function fetchSafe(sheetId, tabName) {
+        async function fetchSafe(sheetId, queryParam) {
             try {
-                const url = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:json&sheet=${tabName}`;
+                const url = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:json&${queryParam}`;
                 const response = await fetch(url);
                 if (!response.ok) return null;
                 const text = await response.text();
@@ -264,10 +258,55 @@
                 if (!matches) return null;
                 const jsonObj = JSON.parse(matches[1]);
                 if (jsonObj.status === 'error') return null;
-                return jsonObj.table.rows;
+                return jsonObj.table;
             } catch (e) {
                 return null;
             }
+        }
+
+        // دالة قوية جداً لمطابقة التاريخ بصرف النظر عن تنسيقه
+        function isSameDate(dateStr, dateObj) {
+            let y = dateObj.getFullYear().toString();
+            let m = (dateObj.getMonth() + 1).toString();
+            let d = dateObj.getDate().toString();
+            let mm = m.padStart(2, '0');
+            let dd = d.padStart(2, '0');
+            
+            let s = String(dateStr).trim();
+            if (!s) return false;
+            
+            if (s.includes(`${m}/${d}/${y}`)) return true;
+            if (s.includes(`${mm}/${dd}/${y}`)) return true;
+            if (s.includes(`${d}/${m}/${y}`)) return true;
+            if (s.includes(`${dd}/${mm}/${y}`)) return true;
+            if (s.includes(`${y}-${mm}-${dd}`)) return true;
+            if (s.includes(`${y}-${m}-${d}`)) return true;
+            
+            // في حال كان جوجل شيت يعرضه ككائن تاريخ داخلي
+            if (s.includes(`Date(${y}, ${dateObj.getMonth()}`) && s.includes(`${dateObj.getDate()})`)) return true;
+            if (s.includes(`Date(${y},${dateObj.getMonth()}`) && s.includes(`${dateObj.getDate()})`)) return true;
+            
+            return false;
+        }
+
+        // دالة لمسح أول 5 صفوف للبحث عن عمود التاريخ
+        function getMatchIndex(table, dateObj) {
+            if (table.cols) {
+                let headerRow = table.cols.map(c => c ? String(c.label || c.id || '') : '');
+                let idx = headerRow.findIndex(val => isSameDate(val, dateObj));
+                if (idx !== -1) return idx;
+            }
+            if (table.rows) {
+                for (let i = 0; i < Math.min(5, table.rows.length); i++) {
+                    let r = table.rows[i];
+                    if (!r || !r.c) continue;
+                    // الأولوية لـ cell.f (الرقم المنسق كما يظهر للمستخدم)
+                    let rowStrs = r.c.map(cell => cell ? String(cell.f || cell.v || '') : '');
+                    let idx = rowStrs.findIndex(val => isSameDate(val, dateObj));
+                    if (idx !== -1) return idx;
+                }
+            }
+            return -1;
         }
 
         async function fetchData() {
@@ -300,19 +339,53 @@
             let missingDates = [];
 
             try {
-                // المرور على جميع التواريخ المطلوبة
+                const table3 = await fetchSafe(SHEET_3_ID, `gid=${SHEET_3_GID}`);
+                if (!table3) {
+                    alert(`تنبيه: لم يتم العثور على تبويب التعطل، تأكد من صلاحيات الشيت الجديد.`);
+                }
+
+                let delayDataMap = {}; 
+
+                if (table3) {
+                    let delayDateCols = {};
+                    dates.forEach(d => {
+                        let formattedDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                        // استخدام دالة البحث القوية الجديدة
+                        delayDateCols[formattedDate] = getMatchIndex(table3, d);
+                    });
+                    
+                    table3.rows.forEach(r => {
+                        if (!r || !r.c || !r.c[3]) return; 
+                        let email = extractVal(r.c[3]).toLowerCase().trim();
+                        if (!email || email === 'empty') return;
+                        
+                        delayDataMap[email] = {};
+                        for (let fDate in delayDateCols) {
+                            let colIdx = delayDateCols[fDate];
+                            if (colIdx !== -1 && r.c[colIdx]) {
+                                let rawVal = extractVal(r.c[colIdx]);
+                                // تحويل الفاصلة إلى نقطة لتتمكن الجافاسكريبت من حسابها
+                                delayDataMap[email][fDate] = String(rawVal).replace(',', '.').trim();
+                            } else {
+                                delayDataMap[email][fDate] = '0';
+                            }
+                        }
+                    });
+                }
+
                 for (let d of dates) {
                     const tabName = `${d.getDate()}/${d.getMonth() + 1}`;
                     const formattedDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-                    // جلب الشيتين لليوم الواحد في نفس الوقت
-                    const [rows1, rows2] = await Promise.all([
-                        fetchSafe(SHEET_1_ID, tabName),
-                        fetchSafe(SHEET_2_ID, tabName)
+                    const safeTabName = encodeURIComponent(tabName);
+                    
+                    const [table1, table2] = await Promise.all([
+                        fetchSafe(SHEET_1_ID, `sheet=${safeTabName}`),
+                        fetchSafe(SHEET_2_ID, `sheet=${safeTabName}`)
                     ]);
 
-                    if (rows1) {
-                        processDataForDate(rows1, rows2 || [], formattedDate);
+                    if (table1) {
+                        processDataForDate(table1.rows, table2 ? table2.rows : [], formattedDate, delayDataMap);
                     } else {
                         missingDates.push(tabName);
                     }
@@ -322,7 +395,6 @@
                     throw new Error("لم يتم العثور على أي بيانات في كامل الفترة المحددة. تأكد من تواريخ التبويبات في الشيت.");
                 }
 
-                // حساب الإحصائيات الشاملة للفترة
                 calculateStats();
 
                 if (missingDates.length > 0) {
@@ -353,8 +425,7 @@
             return col.f ? col.f : (col.v !== null ? col.v : '');
         }
 
-        // دالة معالجة بيانات يوم واحد وإضافتها للـ globalData
-        function processDataForDate(rows1, rows2, dateStr) {
+        function processDataForDate(rows1, rows2, dateStr, delayDataMap) {
             const map2 = {};
             rows2.forEach(r => {
                 if (r && r.c && r.c[1]) {
@@ -373,8 +444,6 @@
                 const mail = extractVal(r.c[11]);
                 const attendance = extractVal(r.c[5]);
                 const workingOn = extractVal(r.c[6]);
-                const delayO = extractVal(r.c[14]);
-                const delayP = extractVal(r.c[15]);
 
                 let matchedRow2 = null;
                 const search1 = String(id).toLowerCase().trim();
@@ -384,21 +453,27 @@
                 else if (search2 && map2[search2]) matchedRow2 = map2[search2];
 
                 let prodHours = '-';
-                if (matchedRow2) prodHours = extractVal(matchedRow2.c[6]); 
+                if (matchedRow2) prodHours = String(extractVal(matchedRow2.c[6])).replace(',', '.').trim(); 
+
+                let delayVal = '0';
+                if (delayDataMap[search1] && delayDataMap[search1][dateStr] && delayDataMap[search1][dateStr] !== '0') {
+                    delayVal = delayDataMap[search1][dateStr];
+                } else if (delayDataMap[search2] && delayDataMap[search2][dateStr] && delayDataMap[search2][dateStr] !== '0') {
+                    delayVal = delayDataMap[search2][dateStr];
+                }
 
                 globalData.push({
-                    date: dateStr, // حفظ تاريخ اليوم
+                    date: dateStr, 
                     name,
                     pc, 
                     attendance: String(attendance).toUpperCase(),
                     workingOn,
-                    delay: delayO || delayP || '0',
+                    delay: delayVal || '0',
                     prodHours
                 });
             });
         }
 
-        // حساب الإحصائيات الشاملة
         function calculateStats() {
             let totalP = 0, totalT = 0, totalDelayValue = 0;
             globalData.forEach(item => {
@@ -410,7 +485,7 @@
             document.getElementById('statTotal').innerText = globalData.length;
             document.getElementById('statPresent').innerText = totalP;
             document.getElementById('statTraining').innerText = totalT;
-            document.getElementById('statDelay').innerText = Number(totalDelayValue).toFixed(1);
+            document.getElementById('statDelay').innerText = Number(totalDelayValue).toFixed(2);
         }
 
         function renderTable() {
@@ -436,10 +511,32 @@
             }
 
             dataToRender.forEach(item => {
-                let attBadge = `<span class="bg-slate-700 text-slate-300 px-2 py-1 rounded text-xs font-bold">${item.attendance || '-'}</span>`;
-                if (item.attendance === 'P') attBadge = '<span class="bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2 py-1 rounded text-xs font-bold">حاضر (P)</span>';
-                if (item.attendance === 'T' || item.attendance === 'PT') attBadge = `<span class="bg-amber-500/20 text-amber-400 border border-amber-500/30 px-2 py-1 rounded text-xs font-bold">${item.attendance}</span>`;
-                if (item.attendance === '0') attBadge = '<span class="bg-red-500/20 text-red-400 border border-red-500/30 px-2 py-1 rounded text-xs font-bold">غائب (0)</span>';
+                let attBadge = '';
+                if (item.attendance === 'P') {
+                    attBadge = `
+                    <div class="relative w-14 h-[42px] mx-auto my-1">
+                        <div class="absolute top-0 right-0 bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 px-2 py-0.5 rounded text-xs font-bold z-10 backdrop-blur-sm shadow-sm">حاضر</div>
+                        <div class="absolute bottom-0 left-0 bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 px-2 py-0.5 rounded text-xs font-bold z-0 backdrop-blur-sm">(P)</div>
+                    </div>`;
+                } else if (item.attendance === 'T' || item.attendance === 'PT') {
+                    attBadge = `
+                    <div class="relative w-14 h-[42px] mx-auto my-1">
+                        <div class="absolute top-0 right-0 bg-amber-500/20 border border-amber-500/40 text-amber-400 px-2 py-0.5 rounded text-xs font-bold z-10 backdrop-blur-sm shadow-sm">تدريب</div>
+                        <div class="absolute bottom-0 left-0 bg-amber-500/10 border border-amber-500/30 text-amber-600 px-2 py-0.5 rounded text-[10px] font-bold z-0 backdrop-blur-sm">(${item.attendance})</div>
+                    </div>`;
+                } else if (item.attendance === '0') {
+                    attBadge = `
+                    <div class="relative w-14 h-[42px] mx-auto my-1">
+                        <div class="absolute top-0 right-0 bg-red-500/20 border border-red-500/40 text-red-400 px-2 py-0.5 rounded text-xs font-bold z-10 backdrop-blur-sm shadow-sm">غائب</div>
+                        <div class="absolute bottom-0 left-0 bg-red-500/10 border border-red-500/30 text-red-600 px-2 py-0.5 rounded text-xs font-bold z-0 backdrop-blur-sm">(0)</div>
+                    </div>`;
+                } else {
+                    attBadge = `
+                    <div class="relative w-14 h-[42px] mx-auto my-1">
+                        <div class="absolute top-0 right-0 bg-slate-500/20 border border-slate-500/40 text-slate-300 px-2 py-0.5 rounded text-xs font-bold z-10 backdrop-blur-sm shadow-sm">أخرى</div>
+                        <div class="absolute bottom-0 left-0 bg-slate-500/10 border border-slate-500/30 text-slate-500 px-2 py-0.5 rounded text-[10px] font-bold z-0 backdrop-blur-sm">(${item.attendance || '-'})</div>
+                    </div>`;
+                }
 
                 let pHours = parseFloat(item.prodHours) || 0;
                 let dHours = parseFloat(item.delay) || 0;
@@ -510,12 +607,11 @@
             });
         }
 
-        // التصدير إلى الشيت المجمع
         async function exportToGoogleSheets() {
             let rowsToExport = Array.from(document.querySelectorAll('#tableBody tr'))
                 .filter(tr => tr.style.display !== 'none' && !tr.querySelector('td[colspan]'));
 
-            if(rowsToExport.length === 0) return alert('لا توجد بيانات ظاهرة لإرسالها.');
+            if (rowsToExport.length === 0) return alert('لا توجد بيانات ظاهرة لإرسالها.');
 
             const exportBtn = document.getElementById('exportBtn');
             const btnText = document.getElementById('exportBtnText');
@@ -529,14 +625,14 @@
                 let rowType = currentTab === 'alerts' ? 'تنبيه (أقل من الحد)' : 'طبيعي'; 
                 
                 dataToExport.push([
-                    cols[0].innerText,  // التاريخ (من الجدول مباشرة)
-                    rowType,            // النوع
-                    cols[1].innerText,  // الاسم
-                    cols[2].innerText,  // PC
-                    cols[3].innerText,  // الحضور
-                    cols[4].innerText,  // طبيعة العمل
-                    cols[5].innerText,  // الإنتاج
-                    cols[6].innerText   // التعطل
+                    cols[0].innerText,  
+                    rowType,            
+                    cols[1].innerText,  
+                    cols[2].innerText,  
+                    cols[3].innerText,  
+                    cols[4].innerText,  
+                    cols[5].innerText,  
+                    cols[6].innerText   
                 ]);
             });
 
