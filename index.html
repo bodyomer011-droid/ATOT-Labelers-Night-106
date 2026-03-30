@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Night Shift Dashboard | لوحة تحكم الوردية الليلية</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --surface-color: #1e293b;
+            --primary-color: #3b82f6;
+            --text-main: #f8fafc;
+        }
+
+        body {
+            font-family: 'Cairo', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            min-height: 100vh;
+        }
+
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 1rem;
+        }
+
+        .glowing-text { text-shadow: 0 0 15px rgba(59, 130, 246, 0.5); }
+        .table-container::-webkit-scrollbar { width: 8px; height: 8px; }
+        .table-container::-webkit-scrollbar-track { background: #0f172a; }
+        .table-container::-webkit-scrollbar-thumb { background: #3b82f6; border-radius: 4px; }
+
+        .loader {
+            border: 4px solid rgba(255, 255, 255, 0.1);
+            border-top: 4px solid var(--primary-color);
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        
+        tbody tr.normal-row:hover { background-color: rgba(59, 130, 246, 0.15); }
+        th.sortable:hover { background-color: rgba(255, 255, 255, 0.05); color: white; cursor: pointer; }
+        input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(1); cursor: pointer; }
+
+        .tab-btn { transition: all 0.3s ease; }
+        .tab-btn.active { background-color: rgba(59, 130, 246, 0.2); border-color: #3b82f6; color: #fff; }
+        
+        .filter-btn { transition: all 0.3s ease; }
+        .filter-btn.active { background-color: #1e293b; border-color: #3b82f6; color: #60a5fa; box-shadow: 0 0 10px rgba(59, 130, 246, 0.3); }
+        .filter-btn.active-red { background-color: rgba(153, 27, 27, 0.2); border-color: #ef4444; color: #f87171; box-shadow: 0 0 10px rgba(239, 68, 68, 0.3); }
+    </style>
+</head>
+
+<body class="p-6 md:p-10 relative overflow-x-hidden">
+
+    <div class="fixed top-[-10%] left-[-10%] w-[40%] h-[40%] rounded-full bg-blue-600 opacity-20 blur-[120px] pointer-events-none"></div>
+    <div class="fixed bottom-[-10%] right-[-10%] w-[40%] h-[40%] rounded-full bg-indigo-600 opacity-20 blur-[120px] pointer-events-none"></div>
+
+    <div class="max-w-7xl mx-auto relative z-10">
+        <header class="mb-8 text-center md:text-right flex flex-col xl:flex-row justify-between items-center gap-6">
+            <div>
+                <h1 class="text-4xl font-extrabold glowing-text text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-500">
+                    متابعة أداء الوردية الليلية
+                </h1>
+                <p class="text-slate-400 mt-2">لوحة تحكم ذكية لدمج وحساب ساعات وأداء فريق Room 106</p>
+            </div>
+
+            <div class="glass-panel p-4 flex flex-wrap items-center justify-center gap-3">
+                
+                <div class="flex items-center gap-2 bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5">
+                    <span class="text-slate-400 text-sm font-bold">من</span>
+                    <input type="date" id="dateFrom" class="bg-transparent text-white focus:outline-none text-sm cursor-pointer">
+                    <div class="w-px h-5 bg-slate-600 mx-1"></div>
+                    <span class="text-slate-400 text-sm font-bold">إلى</span>
+                    <input type="date" id="dateTo" class="bg-transparent text-white focus:outline-none text-sm cursor-pointer">
+                </div>
+                
+                <button onclick="fetchData()" id="fetchBtn" class="bg-blue-600 hover:bg-blue-500 transition-colors px-6 py-2 rounded-lg font-bold shadow-lg shadow-blue-500/30 flex items-center gap-2">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                    <span>تحديث</span>
+                </button>
+                
+                <button onclick="exportToGoogleSheets()" id="exportBtn" disabled class="bg-[#0f9d58] hover:bg-[#0b8043] transition-colors px-6 py-2 rounded-lg font-bold shadow-lg shadow-green-500/30 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                    <span id="exportBtnText">إرسال للشيت</span>
+                </button>
+            </div>
+        </header>
+
+        <div id="loading" class="hidden flex-col items-center justify-center py-20">
+            <div class="loader mb-4"></div>
+            <p class="text-blue-400 font-semibold animate-pulse mt-4">جاري جلب ودمج البيانات للفترة المحددة...</p>
+        </div>
+        <div id="errorBox" class="hidden bg-amber-900/30 border border-amber-500/50 text-amber-200 p-4 rounded-xl mb-8 flex items-start gap-3">
+            <span class="text-2xl">⚠️</span>
+            <div>
+                <h3 class="font-bold">ملاحظة:</h3>
+                <p id="errorMsg" class="text-sm mt-1"></p>
+            </div>
+        </div>
+
+        <div id="dashboardContent" class="hidden">
+            
+            <div class="flex justify-center flex-wrap gap-2 md:gap-4 mb-8 bg-slate-800/50 p-2 rounded-xl border border-white/5 w-fit mx-auto">
+                <button onclick="setTab('main')" id="tab-main" class="tab-btn active px-6 py-2.5 rounded-lg border border-transparent text-slate-300 font-bold flex items-center gap-2">
+                    <span>الجدول الرئيسي</span> <span>📋</span>
+                </button>
+                <button onclick="setTab('alerts')" id="tab-alerts" class="tab-btn px-6 py-2.5 rounded-lg border border-transparent text-slate-300 font-bold flex items-center gap-2">
+                    <span class="text-amber-400">التنبيهات</span> <span>⚠️</span>
+                </button>
+                <button onclick="setTab('stats')" id="tab-stats" class="tab-btn px-6 py-2.5 rounded-lg border border-transparent text-slate-300 font-bold flex items-center gap-2">
+                    <span>الإحصائيات</span> <span>📊</span>
+                </button>
+            </div>
+
+            <div id="statsSection" class="hidden">
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-6 mb-8">
+                    <div class="glass-panel p-6 flex flex-col items-center justify-center text-center">
+                        <span class="text-slate-400 text-sm font-bold mb-1">إجمالي الحركات</span>
+                        <span id="statTotal" class="text-4xl font-extrabold text-white">0</span>
+                    </div>
+                    <div class="glass-panel p-6 flex flex-col items-center justify-center text-center">
+                        <span class="text-emerald-400 text-sm font-bold mb-1">حاضر (P)</span>
+                        <span id="statPresent" class="text-4xl font-extrabold text-emerald-400">0</span>
+                    </div>
+                    <div class="glass-panel p-6 flex flex-col items-center justify-center text-center">
+                        <span class="text-amber-400 text-sm font-bold mb-1">تدريب (T/PT)</span>
+                        <span id="statTraining" class="text-4xl font-extrabold text-amber-400">0</span>
+                    </div>
+                    <div class="glass-panel p-6 flex flex-col items-center justify-center text-center">
+                        <span class="text-rose-400 text-sm font-bold mb-1">إجمالي ساعات التعطل</span>
+                        <span id="statDelay" class="text-4xl font-extrabold text-rose-400">0</span>
+                    </div>
+                </div>
+            </div>
+
+            <div id="tableSection" class="glass-panel overflow-hidden">
+                <div class="p-4 border-b border-white/10 flex flex-col md:flex-row justify-between items-center gap-4">
+                    <h2 id="tableTitle" class="text-xl font-bold">تفاصيل الأفراد للفترة المحددة</h2>
+
+                    <div id="filtersContainer" class="flex flex-wrap justify-center gap-2">
+                        <button onclick="setFilter('all')" id="filter-all" class="filter-btn active px-4 py-1.5 rounded-full border border-slate-600 text-sm font-bold text-slate-300 bg-slate-800/80">الكل</button>
+                        <button onclick="setFilter('P')" id="filter-P" class="filter-btn px-4 py-1.5 rounded-full border border-slate-600 text-sm font-bold text-slate-300 bg-slate-800/80 hover:bg-slate-700">P حاضر</button>
+                        <button onclick="setFilter('PT')" id="filter-PT" class="filter-btn px-4 py-1.5 rounded-full border border-slate-600 text-sm font-bold text-slate-300 bg-slate-800/80 hover:bg-slate-700">PT جزئي</button>
+                        <button onclick="setFilter('T')" id="filter-T" class="filter-btn px-4 py-1.5 rounded-full border border-slate-600 text-sm font-bold text-slate-300 bg-slate-800/80 hover:bg-slate-700">T تدريب</button>
+                        <button onclick="setFilter('0')" id="filter-0" class="filter-btn px-4 py-1.5 rounded-full border border-red-500/50 text-sm font-bold text-red-400 bg-red-900/10 hover:bg-red-900/30">غائب</button>
+                    </div>
+
+                    <input type="text" id="searchInput" onkeyup="filterSearch()" placeholder="ابحث بالاسم أو رقم الجهاز..."
+                        class="bg-slate-800 border border-slate-600 rounded-lg px-4 py-1.5 text-sm text-white focus:outline-none focus:border-blue-500 w-full md:w-64">
+                </div>
+
+                <div class="table-container overflow-x-auto max-h-[600px]">
+                    <table class="w-full text-right border-collapse select-none">
+                        <thead class="sticky top-0 bg-slate-800 text-slate-300 text-sm uppercase font-semibold z-10">
+                            <tr>
+                                <th class="p-4 border-b border-slate-700 text-center sortable transition-colors" onclick="sortData('date')">التاريخ ↕</th>
+                                <th class="p-4 border-b border-slate-700 sortable transition-colors" onclick="sortData('name')">الاسم ↕</th>
+                                <th class="p-4 border-b border-slate-700 text-center sortable transition-colors" onclick="sortData('pc')">رقم الـ PC ↕</th>
+                                <th class="p-4 border-b border-slate-700 text-center sortable transition-colors" onclick="sortData('attendance')">الحضور ↕</th>
+                                <th class="p-4 border-b border-slate-700">طبيعة العمل</th>
+                                <th class="p-4 border-b border-slate-700 text-center text-amber-300 sortable transition-colors" onclick="sortData('prodHours')">ساعات الإنتاج ↕</th>
+                                <th class="p-4 border-b border-slate-700 text-center text-rose-300 sortable transition-colors" onclick="sortData('delay')">التعطل ↕</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tableBody" class="text-sm">
+                            </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        const SHEET_1_ID = '1B9KkhmfNLr_yjf6OXXr8s86XJA-jfKoUX5DVN_CcYvY';
+        const SHEET_2_ID = '1lhK95iH9o8zlGVvwR1Zkb013GT2dcm9A9nkKiqSWpiM';
+        
+        const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwXKFozUfOsdKJ6SQ_O6bbCFE014-oF35IbWH3krSCC-JB84OPBHNU495sQC6B3ijG2AA/exec';
+        
+        let globalData = [];
+        let sortCol = '';
+        let sortAsc = false;
+        let currentTab = 'main'; 
+        let currentFilter = 'all';
+
+        // تعيين تاريخ اليوم في كلا الحقلين بشكل افتراضي
+        window.onload = () => {
+            const today = new Date();
+            const yyyy = today.getFullYear();
+            const mm = String(today.getMonth() + 1).padStart(2, '0');
+            const dd = String(today.getDate()).padStart(2, '0');
+            document.getElementById('dateFrom').value = `${yyyy}-${mm}-${dd}`;
+            document.getElementById('dateTo').value = `${yyyy}-${mm}-${dd}`;
+        };
+
+        function setTab(tab) {
+            currentTab = tab;
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+            document.getElementById(`tab-${tab}`).classList.add('active');
+
+            const statsSection = document.getElementById('statsSection');
+            const tableSection = document.getElementById('tableSection');
+            const filtersContainer = document.getElementById('filtersContainer');
+            const tableTitle = document.getElementById('tableTitle');
+
+            if (tab === 'stats') {
+                statsSection.classList.remove('hidden');
+                tableSection.classList.add('hidden');
+            } else {
+                statsSection.classList.add('hidden');
+                tableSection.classList.remove('hidden');
+                
+                if (tab === 'alerts') {
+                    filtersContainer.classList.add('hidden');
+                    tableTitle.innerHTML = '<span class="text-amber-400">أقل من الحد المطلوب ⚠️</span>';
+                } else {
+                    filtersContainer.classList.remove('hidden');
+                    tableTitle.innerText = 'تفاصيل الأفراد للفترة المحددة';
+                }
+                renderTable(); 
+            }
+        }
+
+        function setFilter(filterVal) {
+            currentFilter = filterVal;
+            document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active', 'active-red'));
+            
+            const activeBtn = document.getElementById(`filter-${filterVal}`);
+            if (filterVal === '0') {
+                activeBtn.classList.add('active-red');
+            } else {
+                activeBtn.classList.add('active');
+            }
+            renderTable();
+        }
+
+        // جلب التواريخ الموجودة بين تاريخ البداية والنهاية
+        function getDatesInRange(startDate, endDate) {
+            const dates = [];
+            let currentDate = new Date(startDate.getTime());
+            while (currentDate <= endDate) {
+                dates.push(new Date(currentDate));
+                currentDate.setDate(currentDate.getDate() + 1);
+            }
+            return dates;
+        }
+
+        // دالة جلب البيانات مع تخطي الأخطاء بأمان (مثلاً لو التبويب غير موجود)
+        async function fetchSafe(sheetId, tabName) {
+            try {
+                const url = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:json&sheet=${tabName}`;
+                const response = await fetch(url);
+                if (!response.ok) return null;
+                const text = await response.text();
+                const matches = text.match(/google\.visualization\.Query\.setResponse\((.+)\);/);
+                if (!matches) return null;
+                const jsonObj = JSON.parse(matches[1]);
+                if (jsonObj.status === 'error') return null;
+                return jsonObj.table.rows;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        async function fetchData() {
+            const dateFrom = document.getElementById('dateFrom').value;
+            const dateTo = document.getElementById('dateTo').value;
+
+            if (!dateFrom || !dateTo) return alert('يرجى تحديد فترة صحيحة (من - إلى).');
+
+            const startDate = new Date(dateFrom);
+            const endDate = new Date(dateTo);
+
+            if (startDate > endDate) return alert('تاريخ "من" يجب أن يكون قبل أو يساوي تاريخ "إلى".');
+
+            const dates = getDatesInRange(startDate, endDate);
+
+            const loading = document.getElementById('loading');
+            const dashboard = document.getElementById('dashboardContent');
+            const errorBox = document.getElementById('errorBox');
+            const fetchBtn = document.getElementById('fetchBtn');
+            const exportBtn = document.getElementById('exportBtn');
+
+            loading.classList.remove('hidden');
+            loading.classList.add('flex');
+            dashboard.classList.add('hidden');
+            errorBox.classList.add('hidden');
+            fetchBtn.disabled = true;
+            exportBtn.disabled = true;
+
+            globalData = [];
+            let missingDates = [];
+
+            try {
+                // المرور على جميع التواريخ المطلوبة
+                for (let d of dates) {
+                    const tabName = `${d.getDate()}/${d.getMonth() + 1}`;
+                    const formattedDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+                    // جلب الشيتين لليوم الواحد في نفس الوقت
+                    const [rows1, rows2] = await Promise.all([
+                        fetchSafe(SHEET_1_ID, tabName),
+                        fetchSafe(SHEET_2_ID, tabName)
+                    ]);
+
+                    if (rows1) {
+                        processDataForDate(rows1, rows2 || [], formattedDate);
+                    } else {
+                        missingDates.push(tabName);
+                    }
+                }
+
+                if (globalData.length === 0) {
+                    throw new Error("لم يتم العثور على أي بيانات في كامل الفترة المحددة. تأكد من تواريخ التبويبات في الشيت.");
+                }
+
+                // حساب الإحصائيات الشاملة للفترة
+                calculateStats();
+
+                if (missingDates.length > 0) {
+                    document.getElementById('errorMsg').innerText = `لم يتم العثور على بيانات لهذه الأيام (قد تكون إجازات): ${missingDates.join(' ، ')}`;
+                    errorBox.classList.remove('hidden');
+                }
+
+                loading.classList.add('hidden');
+                loading.classList.remove('flex');
+                dashboard.classList.remove('hidden');
+                exportBtn.disabled = false;
+
+                setTab('main'); 
+                setFilter('all');
+
+            } catch (err) {
+                loading.classList.add('hidden');
+                loading.classList.remove('flex');
+                errorBox.classList.remove('hidden');
+                document.getElementById('errorMsg').innerText = err.toString();
+            } finally {
+                fetchBtn.disabled = false;
+            }
+        }
+
+        function extractVal(col) {
+            if (!col) return '';
+            return col.f ? col.f : (col.v !== null ? col.v : '');
+        }
+
+        // دالة معالجة بيانات يوم واحد وإضافتها للـ globalData
+        function processDataForDate(rows1, rows2, dateStr) {
+            const map2 = {};
+            rows2.forEach(r => {
+                if (r && r.c && r.c[1]) {
+                    const key = String(extractVal(r.c[1])).toLowerCase().trim();
+                    if (key) map2[key] = r;
+                }
+            });
+
+            rows1.forEach((r) => {
+                if (!r || !r.c) return;
+                const name = extractVal(r.c[4]);
+                if (!name || String(name).toLowerCase().includes("name") || String(name).toLowerCase().includes("total")) return;
+
+                const pc = extractVal(r.c[2]); 
+                const id = extractVal(r.c[3]);
+                const mail = extractVal(r.c[11]);
+                const attendance = extractVal(r.c[5]);
+                const workingOn = extractVal(r.c[6]);
+                const delayO = extractVal(r.c[14]);
+                const delayP = extractVal(r.c[15]);
+
+                let matchedRow2 = null;
+                const search1 = String(id).toLowerCase().trim();
+                const search2 = String(mail).toLowerCase().trim();
+
+                if (search1 && map2[search1]) matchedRow2 = map2[search1];
+                else if (search2 && map2[search2]) matchedRow2 = map2[search2];
+
+                let prodHours = '-';
+                if (matchedRow2) prodHours = extractVal(matchedRow2.c[6]); 
+
+                globalData.push({
+                    date: dateStr, // حفظ تاريخ اليوم
+                    name,
+                    pc, 
+                    attendance: String(attendance).toUpperCase(),
+                    workingOn,
+                    delay: delayO || delayP || '0',
+                    prodHours
+                });
+            });
+        }
+
+        // حساب الإحصائيات الشاملة
+        function calculateStats() {
+            let totalP = 0, totalT = 0, totalDelayValue = 0;
+            globalData.forEach(item => {
+                if (item.attendance === 'P') totalP++;
+                else if (item.attendance.includes('T')) totalT++;
+                totalDelayValue += (parseFloat(item.delay) || 0);
+            });
+
+            document.getElementById('statTotal').innerText = globalData.length;
+            document.getElementById('statPresent').innerText = totalP;
+            document.getElementById('statTraining').innerText = totalT;
+            document.getElementById('statDelay').innerText = Number(totalDelayValue).toFixed(1);
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = '';
+
+            let dataToRender = globalData;
+
+            if (currentTab === 'alerts') {
+                dataToRender = globalData.filter(item => {
+                    let totalHours = (parseFloat(item.prodHours) || 0) + (parseFloat(item.delay) || 0);
+                    return item.attendance === 'P' && totalHours < 6.5;
+                });
+            } else if (currentTab === 'main') {
+                if (currentFilter !== 'all') {
+                    dataToRender = globalData.filter(item => item.attendance === currentFilter);
+                }
+            }
+
+            if (dataToRender.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" class="p-8 text-center text-slate-400">لا توجد بيانات تطابق بحثك.</td></tr>';
+                return;
+            }
+
+            dataToRender.forEach(item => {
+                let attBadge = `<span class="bg-slate-700 text-slate-300 px-2 py-1 rounded text-xs font-bold">${item.attendance || '-'}</span>`;
+                if (item.attendance === 'P') attBadge = '<span class="bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2 py-1 rounded text-xs font-bold">حاضر (P)</span>';
+                if (item.attendance === 'T' || item.attendance === 'PT') attBadge = `<span class="bg-amber-500/20 text-amber-400 border border-amber-500/30 px-2 py-1 rounded text-xs font-bold">${item.attendance}</span>`;
+                if (item.attendance === '0') attBadge = '<span class="bg-red-500/20 text-red-400 border border-red-500/30 px-2 py-1 rounded text-xs font-bold">غائب (0)</span>';
+
+                let pHours = parseFloat(item.prodHours) || 0;
+                let dHours = parseFloat(item.delay) || 0;
+                let totalHours = pHours + dHours;
+
+                let isUnderPerforming = (item.attendance === 'P' && totalHours < 6.5);
+
+                let rowClass = isUnderPerforming 
+                    ? 'border-b border-red-500/30 bg-red-900/20 hover:bg-red-900/40 row-item transition-colors' 
+                    : 'border-b border-white/5 normal-row row-item transition-colors';
+                
+                let textColor = isUnderPerforming ? 'text-red-400 font-bold' : 'text-white font-semibold';
+                let pcColor = isUnderPerforming ? 'text-red-300' : 'text-blue-200';
+                let taskColor = isUnderPerforming ? 'text-red-300' : 'text-indigo-300';
+                let prodColor = isUnderPerforming ? 'text-red-400 font-extrabold' : 'text-amber-300 font-bold';
+                let delayColor = isUnderPerforming ? 'text-red-400 font-extrabold' : 'text-rose-300 font-bold';
+
+                const tr = document.createElement('tr');
+                tr.className = rowClass;
+                tr.innerHTML = `
+                    <td class="p-4 text-center text-slate-300 font-mono text-sm">${item.date}</td>
+                    <td class="p-4 ${textColor} whitespace-nowrap search-target1">${item.name}</td>
+                    <td class="p-4 text-center ${pcColor} search-target2 font-mono">${item.pc || '-'}</td>
+                    <td class="p-4 text-center">${attBadge}</td>
+                    <td class="p-4 ${taskColor} font-medium">${item.workingOn || '-'}</td>
+                    <td class="p-4 text-center ${prodColor} text-lg">${item.prodHours}</td>
+                    <td class="p-4 text-center ${delayColor}">${item.delay === '0' || !item.delay ? '-' : item.delay}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+            
+            filterSearch();
+        }
+
+        function sortData(key) {
+            sortAsc = (sortCol === key) ? !sortAsc : true;
+            sortCol = key;
+
+            globalData.sort((a, b) => {
+                let valA = a[key] === '-' ? -1 : a[key];
+                let valB = b[key] === '-' ? -1 : b[key];
+
+                let numA = parseFloat(valA);
+                let numB = parseFloat(valB);
+
+                if (!isNaN(numA) && !isNaN(numB)) {
+                    return sortAsc ? numA - numB : numB - numA;
+                }
+
+                valA = String(valA).toLowerCase();
+                valB = String(valB).toLowerCase();
+
+                if (valA < valB) return sortAsc ? -1 : 1;
+                if (valA > valB) return sortAsc ? 1 : -1;
+                return 0;
+            });
+
+            renderTable();
+        }
+
+        function filterSearch() {
+            const input = document.getElementById('searchInput').value.toLowerCase();
+            const rows = document.querySelectorAll('.row-item');
+            rows.forEach(row => {
+                const text1 = row.querySelector('.search-target1').innerText.toLowerCase();
+                const text2 = row.querySelector('.search-target2').innerText.toLowerCase();
+                row.style.display = (text1.includes(input) || text2.includes(input)) ? '' : 'none';
+            });
+        }
+
+        // التصدير إلى الشيت المجمع
+        async function exportToGoogleSheets() {
+            let rowsToExport = Array.from(document.querySelectorAll('#tableBody tr'))
+                .filter(tr => tr.style.display !== 'none' && !tr.querySelector('td[colspan]'));
+
+            if(rowsToExport.length === 0) return alert('لا توجد بيانات ظاهرة لإرسالها.');
+
+            const exportBtn = document.getElementById('exportBtn');
+            const btnText = document.getElementById('exportBtnText');
+            exportBtn.disabled = true;
+            btnText.innerText = 'جاري الإرسال... ⏳';
+
+            let dataToExport = [];
+
+            rowsToExport.forEach(row => {
+                let cols = row.querySelectorAll('td');
+                let rowType = currentTab === 'alerts' ? 'تنبيه (أقل من الحد)' : 'طبيعي'; 
+                
+                dataToExport.push([
+                    cols[0].innerText,  // التاريخ (من الجدول مباشرة)
+                    rowType,            // النوع
+                    cols[1].innerText,  // الاسم
+                    cols[2].innerText,  // PC
+                    cols[3].innerText,  // الحضور
+                    cols[4].innerText,  // طبيعة العمل
+                    cols[5].innerText,  // الإنتاج
+                    cols[6].innerText   // التعطل
+                ]);
+            });
+
+            try {
+                await fetch(WEB_APP_URL, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ data: dataToExport })
+                });
+
+                alert('✅ تم إرسال البيانات بنجاح إلى الشيت المجمع!');
+            } catch (error) {
+                console.error('Error:', error);
+                alert('❌ حدث خطأ أثناء إرسال البيانات.');
+            } finally {
+                exportBtn.disabled = false;
+                btnText.innerText = 'إرسال للشيت';
+            }
+        }
+    </script>
+</body>
+
+</html>
