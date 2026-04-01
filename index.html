@@ -55,8 +55,10 @@
         .filter-btn { transition: all 0.3s ease; }
         .filter-btn.active { background-color: #1e293b; border-color: #3b82f6; color: #60a5fa; box-shadow: 0 0 10px rgba(59, 130, 246, 0.3); }
         .filter-btn.active-red { background-color: rgba(153, 27, 27, 0.2); border-color: #ef4444; color: #f87171; box-shadow: 0 0 10px rgba(239, 68, 68, 0.3); }
+        .filter-btn.active-amber { background-color: rgba(245, 158, 11, 0.2); border-color: #f59e0b; color: #fbbf24; box-shadow: 0 0 10px rgba(245, 158, 11, 0.3); }
         
         .sticky-col { position: sticky; right: 0; background-color: #1e293b; z-index: 5; border-left: 1px solid rgba(255,255,255,0.1); }
+        thead .sticky-col { z-index: 20; background-color: #1e293b; }
     </style>
 </head>
 
@@ -188,8 +190,8 @@
             <div id="reportSection" class="hidden glass-panel overflow-hidden">
                 <div class="p-4 border-b border-white/10 bg-indigo-900/20 flex flex-col md:flex-row justify-between items-center gap-4">
                     <div>
-                        <h2 class="text-xl font-bold text-indigo-300">التقرير المجمع للأفراد</h2>
-                        <p class="text-xs text-slate-400 mt-1">تتبع إجمالي ما حققه كل فرد يومياً في فترة مخصصة مقارنة بالمطلوب.</p>
+                        <h2 class="text-xl font-bold text-indigo-300">التقرير المجمع الشامل للأفراد</h2>
+                        <p class="text-xs text-slate-400 mt-1">تتبع (الإنتاج) و (التعطل) لكل فرد يومياً وإجمالي الإنجاز مقارنة بالمطلوب.</p>
                     </div>
 
                     <div class="flex items-center gap-2 bg-indigo-950/60 rounded-lg px-3 py-2 border border-indigo-500/30">
@@ -203,13 +205,27 @@
                         </button>
                     </div>
                 </div>
+                
+                <div class="p-4 border-b border-white/10 flex flex-col md:flex-row justify-between items-center gap-4 bg-slate-800/30">
+                    <div id="reportFiltersContainer" class="flex flex-wrap justify-center gap-2">
+                        <button onclick="setReportFilter('all')" id="rep-filter-all" class="filter-btn active px-4 py-1.5 rounded-full border border-slate-600 text-sm font-bold text-slate-300 bg-slate-800/80">الكل</button>
+                        <button onclick="setReportFilter('alerts')" id="rep-filter-alerts" class="filter-btn px-4 py-1.5 rounded-full border border-amber-500/50 text-sm font-bold text-amber-400 bg-amber-900/10 hover:bg-amber-900/30">⚠️ التنبيهات</button>
+                        <button onclick="setReportFilter('P')" id="rep-filter-P" class="filter-btn px-4 py-1.5 rounded-full border border-slate-600 text-sm font-bold text-slate-300 bg-slate-800/80 hover:bg-slate-700">P حاضر</button>
+                        <button onclick="setReportFilter('PT')" id="rep-filter-PT" class="filter-btn px-4 py-1.5 rounded-full border border-slate-600 text-sm font-bold text-slate-300 bg-slate-800/80 hover:bg-slate-700">PT جزئي</button>
+                        <button onclick="setReportFilter('T')" id="rep-filter-T" class="filter-btn px-4 py-1.5 rounded-full border border-slate-600 text-sm font-bold text-slate-300 bg-slate-800/80 hover:bg-slate-700">T تدريب</button>
+                        <button onclick="setReportFilter('0')" id="rep-filter-0" class="filter-btn px-4 py-1.5 rounded-full border border-red-500/50 text-sm font-bold text-red-400 bg-red-900/10 hover:bg-red-900/30">غائب</button>
+                    </div>
+
+                    <input type="text" id="reportSearchInput" onkeyup="filterReportSearch()" placeholder="ابحث بالاسم أو رقم الجهاز..."
+                        class="bg-slate-900 border border-slate-600 rounded-lg px-4 py-1.5 text-sm text-white focus:outline-none focus:border-indigo-500 w-full md:w-64 shadow-inner">
+                </div>
 
                 <div class="table-container overflow-x-auto max-h-[600px]">
                     <table class="w-full text-right border-collapse select-none">
-                        <thead id="reportTableHead" class="sticky top-0 bg-slate-800 text-slate-300 text-sm font-semibold z-10 whitespace-nowrap">
+                        <thead id="reportTableHead" class="sticky top-0 bg-[#1e293b] text-slate-300 text-sm font-semibold z-10 whitespace-nowrap shadow-md">
                         </thead>
                         <tbody id="reportTableBody" class="text-sm">
-                            <tr><td colspan="10" class="p-8 text-center text-slate-400">حدد التاريخ واضغط بحث لجلب التقرير المجمع.</td></tr>
+                            <tr><td colspan="15" class="p-8 text-center text-slate-400">حدد التاريخ واضغط بحث لجلب التقرير المجمع.</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -234,6 +250,7 @@
         
         let reportAggregatedData = {};
         let reportDatesList = [];
+        let currentReportFilter = 'all'; // فلتر التقرير المجمع
 
         window.onload = () => {
             const today = new Date();
@@ -280,11 +297,24 @@
 
         function setFilter(filterVal) {
             currentFilter = filterVal;
-            document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active', 'active-red'));
+            document.querySelectorAll('#filtersContainer .filter-btn').forEach(btn => btn.classList.remove('active', 'active-red'));
             const activeBtn = document.getElementById(`filter-${filterVal}`);
             if (filterVal === '0') activeBtn.classList.add('active-red');
             else activeBtn.classList.add('active');
             renderTable();
+        }
+        
+        // دالة تغيير الفلتر الخاصة بالتقرير المجمع
+        function setReportFilter(filterVal) {
+            currentReportFilter = filterVal;
+            document.querySelectorAll('#reportFiltersContainer .filter-btn').forEach(btn => btn.classList.remove('active', 'active-red', 'active-amber'));
+            
+            const activeBtn = document.getElementById(`rep-filter-${filterVal}`);
+            if (filterVal === '0') activeBtn.classList.add('active-red');
+            else if (filterVal === 'alerts') activeBtn.classList.add('active-amber');
+            else activeBtn.classList.add('active');
+            
+            renderReportTable();
         }
 
         function getDatesInRange(startDate, endDate) {
@@ -350,7 +380,6 @@
             return col.f ? col.f : (col.v !== null ? col.v : '');
         }
 
-        // تم تعديل الدالة لاستقبال "day" ليوم واحد، أو "week" لأسبوع
         async function fetchData(mode = 'week') {
             const dateInput = document.getElementById('selectedDate').value;
             if (!dateInput) return alert('يرجى تحديد تاريخ صحيح.');
@@ -462,7 +491,6 @@
                     if (globalData.length === 0) throw new Error("لم يتم العثور على أي بيانات في الفترة المحددة.");
                     calculateStats();
                     
-                    // هذا السطر يضمن ترتيب التواريخ بحيث يظهر التاريخ الأحدث في أعلى الجدول دائماً
                     globalData.sort((a, b) => new Date(b.date) - new Date(a.date));
                     
                     renderTable();
@@ -547,6 +575,7 @@
                 const pc = extractVal(r.c[2]); 
                 const id = extractVal(r.c[3]);
                 const mail = extractVal(r.c[11]);
+                const attendance = String(extractVal(r.c[5])).toUpperCase(); // جلب حالة الحضور
                 
                 let matchedRow2 = null;
                 const search1 = String(id).toLowerCase().trim();
@@ -561,8 +590,6 @@
                 let delayVal = 0;
                 if (delayDataMap[search1] && delayDataMap[search1][dateStr] && delayDataMap[search1][dateStr] !== '0') delayVal = parseFloat(delayDataMap[search1][dateStr]) || 0;
                 else if (delayDataMap[search2] && delayDataMap[search2][dateStr] && delayDataMap[search2][dateStr] !== '0') delayVal = parseFloat(delayDataMap[search2][dateStr]) || 0;
-
-                let dailyTotal = prodHours + delayVal;
                 
                 const uniqueKey = name.trim(); 
                 
@@ -570,13 +597,25 @@
                     reportAggregatedData[uniqueKey] = {
                         name: uniqueKey,
                         pc: pc || '-',
-                        dailyScores: {},
-                        grandTotal: 0
+                        dailyProd: {},    
+                        dailyDelay: {},   
+                        totalProd: 0,
+                        totalDelay: 0,
+                        grandTotal: 0,
+                        attendances: new Set() // حقل جديد لتسجيل حالات حضور الموظف طوال الفترة للفلترة
                     };
                 }
                 
-                reportAggregatedData[uniqueKey].dailyScores[dateStr] = dailyTotal;
-                reportAggregatedData[uniqueKey].grandTotal += dailyTotal;
+                reportAggregatedData[uniqueKey].dailyProd[dateStr] = prodHours;
+                reportAggregatedData[uniqueKey].dailyDelay[dateStr] = delayVal;
+                
+                reportAggregatedData[uniqueKey].totalProd += prodHours;
+                reportAggregatedData[uniqueKey].totalDelay += delayVal;
+                reportAggregatedData[uniqueKey].grandTotal += (prodHours + delayVal);
+                
+                if (attendance) {
+                    reportAggregatedData[uniqueKey].attendances.add(attendance);
+                }
             });
         }
 
@@ -586,27 +625,48 @@
             
             const requiredHours = (reportDatesList.length * 6.5).toFixed(2);
             
-            let headHTML = `<tr>
-                <th class="p-4 border-b border-slate-700 sticky-col">الاسم</th>
-                <th class="p-4 border-b border-slate-700 text-center">الـ PC</th>`;
+            let headHTML1 = `<tr>
+                <th rowspan="2" class="p-4 border-b border-l border-white/10 sticky-col z-20">الاسم</th>
+                <th rowspan="2" class="p-4 border-b border-l border-white/10 text-center">الـ PC</th>`;
+            
+            let headHTML2 = `<tr>`;
                 
             reportDatesList.forEach(date => {
                 let shortDate = date.split('-').slice(1).join('/');
-                headHTML += `<th class="p-4 border-b border-slate-700 text-center text-indigo-300">${shortDate}</th>`;
+                headHTML1 += `<th colspan="2" class="p-2 border-b border-l border-white/10 text-center text-indigo-300 bg-slate-800/80">${shortDate}</th>`;
+                
+                headHTML2 += `
+                    <th class="p-2 border-b border-l border-white/10 text-center text-amber-300/80 text-xs">إنتاج</th>
+                    <th class="p-2 border-b border-l border-white/10 text-center text-rose-300/80 text-xs">تعطل</th>`;
             });
             
-            headHTML += `
-                <th class="p-4 border-b border-slate-700 text-center text-amber-300">المطلوب</th>
-                <th class="p-4 border-b border-slate-700 text-center text-emerald-300 font-bold">ما تم إنجازه</th>
-                <th class="p-4 border-b border-slate-700 text-center">الفرق</th>
+            headHTML1 += `
+                <th colspan="3" class="p-2 border-b border-l border-white/10 text-center text-emerald-300 bg-slate-800/80">الإجماليات (الجمع)</th>
+                <th rowspan="2" class="p-4 border-b border-l border-white/10 text-center text-amber-300 bg-slate-800">المطلوب</th>
+                <th rowspan="2" class="p-4 border-b border-white/10 text-center bg-slate-800">الفرق</th>
             </tr>`;
-            thead.innerHTML = headHTML;
             
+            headHTML2 += `
+                <th class="p-2 border-b border-l border-white/10 text-center text-amber-300 text-xs bg-slate-800/50">إجمالي إنتاج</th>
+                <th class="p-2 border-b border-l border-white/10 text-center text-rose-300 text-xs bg-slate-800/50">إجمالي تعطل</th>
+                <th class="p-2 border-b border-l border-white/10 text-center text-emerald-300 font-bold text-xs bg-slate-800/50">الإجمالي الكلي</th>
+            </tr>`;
+
+            thead.innerHTML = headHTML1 + headHTML2;
             tbody.innerHTML = '';
             
-            const users = Object.values(reportAggregatedData);
+            let users = Object.values(reportAggregatedData);
+            
+            // تطبيق فلاتر التقرير المجمع هنا
+            if (currentReportFilter === 'alerts') {
+                users = users.filter(user => user.grandTotal < requiredHours);
+            } else if (currentReportFilter !== 'all') {
+                users = users.filter(user => user.attendances.has(currentReportFilter));
+            }
+
             if (users.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="${reportDatesList.length + 5}" class="p-8 text-center text-slate-400">لا توجد بيانات للفترة المحددة.</td></tr>`;
+                let totalCols = (reportDatesList.length * 2) + 7;
+                tbody.innerHTML = `<tr><td colspan="${totalCols}" class="p-8 text-center text-slate-400">لا توجد بيانات تطابق بحثك أو الفلتر المختار.</td></tr>`;
                 return;
             }
             
@@ -616,7 +676,7 @@
                 let diff = (user.grandTotal - requiredHours).toFixed(2);
                 let isUnderTarget = user.grandTotal < requiredHours;
                 
-                let rowClass = isUnderTarget ? 'border-b border-red-500/30 bg-red-900/10 hover:bg-red-900/30 transition-colors' : 'border-b border-white/5 hover:bg-white/5 transition-colors';
+                let rowClass = isUnderTarget ? 'border-b border-red-500/30 bg-red-900/10 hover:bg-red-900/30 transition-colors report-row-item' : 'border-b border-white/5 hover:bg-white/5 transition-colors report-row-item';
                 let diffColor = isUnderTarget ? 'text-red-400 font-bold' : 'text-emerald-400 font-bold';
                 let totalColor = isUnderTarget ? 'text-red-300' : 'text-emerald-300';
                 
@@ -624,38 +684,48 @@
                 tr.className = rowClass;
                 
                 let html = `
-                    <td class="p-4 whitespace-nowrap font-semibold sticky-col">${user.name}</td>
-                    <td class="p-4 text-center text-slate-400 font-mono">${user.pc}</td>
+                    <td class="p-4 whitespace-nowrap font-semibold sticky-col border-l border-white/5 rep-search-target1">${user.name}</td>
+                    <td class="p-4 text-center text-slate-400 font-mono border-l border-white/5 rep-search-target2">${user.pc}</td>
                 `;
                 
                 reportDatesList.forEach(date => {
-                    let score = user.dailyScores[date] ? user.dailyScores[date].toFixed(2) : '-';
-                    let cellColor = (score === '-' || score === '0.00') ? 'text-slate-600' : 'text-white';
-                    html += `<td class="p-4 text-center ${cellColor}">${score}</td>`;
+                    let pScore = user.dailyProd[date] ? user.dailyProd[date].toFixed(2) : '-';
+                    let dScore = user.dailyDelay[date] ? user.dailyDelay[date].toFixed(2) : '-';
+                    
+                    let pColor = (pScore === '-' || pScore === '0.00') ? 'text-slate-600' : 'text-amber-200';
+                    let dColor = (dScore === '-' || dScore === '0.00') ? 'text-slate-600' : 'text-rose-200';
+                    
+                    html += `<td class="p-3 text-center border-l border-white/5 ${pColor}">${pScore}</td>`;
+                    html += `<td class="p-3 text-center border-l border-white/5 ${dColor}">${dScore}</td>`;
                 });
                 
                 html += `
-                    <td class="p-4 text-center text-amber-300/70 font-mono">${requiredHours}</td>
-                    <td class="p-4 text-center ${totalColor} font-bold text-lg">${user.grandTotal.toFixed(2)}</td>
+                    <td class="p-3 text-center border-l border-white/5 text-amber-300 font-bold bg-slate-800/20">${user.totalProd.toFixed(2)}</td>
+                    <td class="p-3 text-center border-l border-white/5 text-rose-300 font-bold bg-slate-800/20">${user.totalDelay.toFixed(2)}</td>
+                    <td class="p-4 text-center border-l border-white/5 ${totalColor} font-bold text-lg bg-slate-800/40">${user.grandTotal.toFixed(2)}</td>
+                `;
+
+                html += `
+                    <td class="p-4 text-center border-l border-white/5 text-amber-300/70 font-mono">${requiredHours}</td>
                     <td class="p-4 text-center ${diffColor}" dir="ltr">${diff > 0 ? '+'+diff : diff}</td>
                 `;
                 
                 tr.innerHTML = html;
                 tbody.appendChild(tr);
             });
+            
+            filterReportSearch(); // تأكد من تشغيل البحث بعد رسم الجدول
         }
 
-        function calculateStats() {
-            let totalP = 0, totalT = 0, totalDelayValue = 0;
-            globalData.forEach(item => {
-                if (item.attendance === 'P') totalP++;
-                else if (item.attendance.includes('T')) totalT++;
-                totalDelayValue += (parseFloat(item.delay) || 0);
+        // دالة بحث خاصة بالتقرير المجمع
+        function filterReportSearch() {
+            const input = document.getElementById('reportSearchInput').value.toLowerCase();
+            const rows = document.querySelectorAll('.report-row-item');
+            rows.forEach(row => {
+                const text1 = row.querySelector('.rep-search-target1').innerText.toLowerCase();
+                const text2 = row.querySelector('.rep-search-target2').innerText.toLowerCase();
+                row.style.display = (text1.includes(input) || text2.includes(input)) ? '' : 'none';
             });
-            document.getElementById('statTotal').innerText = globalData.length;
-            document.getElementById('statPresent').innerText = totalP;
-            document.getElementById('statTraining').innerText = totalT;
-            document.getElementById('statDelay').innerText = Number(totalDelayValue).toFixed(2);
         }
 
         function renderTable() {
@@ -699,6 +769,19 @@
                 tbody.appendChild(tr);
             });
             filterSearch();
+        }
+
+        function calculateStats() {
+            let totalP = 0, totalT = 0, totalDelayValue = 0;
+            globalData.forEach(item => {
+                if (item.attendance === 'P') totalP++;
+                else if (item.attendance.includes('T')) totalT++;
+                totalDelayValue += (parseFloat(item.delay) || 0);
+            });
+            document.getElementById('statTotal').innerText = globalData.length;
+            document.getElementById('statPresent').innerText = totalP;
+            document.getElementById('statTraining').innerText = totalT;
+            document.getElementById('statDelay').innerText = Number(totalDelayValue).toFixed(2);
         }
 
         function sortData(key) {
